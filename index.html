@@ -32,13 +32,17 @@ h1,h2{font-family:var(--serif);font-weight:800;letter-spacing:-.025em;line-heigh
 h2{font-size:50px;margin:14px 0 10px;max-width:none}
 h2 em,h1 em{font-style:normal;color:inherit;font-weight:inherit}
 .lede{font-family:var(--text);font-size:22px;color:var(--cream-2);max-width:1150px;line-height:1.45}
-.body{flex:1;display:grid;gap:40px;margin-top:30px;min-height:0}
+.body{flex:1 1 0;display:grid;gap:40px;margin-top:30px;min-height:0;grid-template-rows:minmax(0,1fr)}
 .two{grid-template-columns:1.25fr 1fr}.two-r{grid-template-columns:1fr 1.25fr}.halves{grid-template-columns:1fr 1fr}
 .three{grid-template-columns:repeat(3,1fr)}
 .panel{background:#fff;border:1px solid var(--line);border-radius:10px;padding:26px 28px;display:flex;flex-direction:column;min-height:0;position:relative}
 .panel h3{font-size:16px;font-weight:700;color:var(--cream);letter-spacing:0;margin-bottom:12px}
 .panel .src{font-size:12.5px;color:var(--dim);margin-top:10px}
-.chart{position:relative;flex:1;min-height:0}
+.chart{position:relative;flex:1 1 0;min-height:0;min-width:0;overflow:hidden}
+.chart canvas{position:absolute;left:0;top:0}
+.body>*,.panel,.stack,.rec,.links{min-width:0}
+.chart canvas{max-width:100%}
+.slide{overflow:hidden}
 .stack{display:flex;flex-direction:column;gap:20px}
 .stat{padding:20px 24px;border-left:4px solid var(--orange);background:var(--ink-2);border-radius:0 8px 8px 0}
 .stat.b{border-color:var(--blue)}
@@ -473,6 +477,12 @@ Chart.defaults.color = C.cream2; Chart.defaults.font.family = '"Archivo", "Segoe
 Chart.defaults.borderColor = C.line; Chart.defaults.plugins.legend.labels.boxWidth = 12; Chart.defaults.plugins.legend.labels.boxHeight = 12;
 Chart.defaults.plugins.tooltip.backgroundColor = C.cream; Chart.defaults.plugins.tooltip.titleColor = "#ffffff"; Chart.defaults.plugins.tooltip.bodyColor = "#ffffff";
 Chart.defaults.maintainAspectRatio = false; Chart.defaults.animation.duration = 1100;
+/* the slides are scaled with a CSS transform, so charts are sized by hand from their box's layout size
+   (Chart.js would measure the scaled box and draw too big or too small) */
+Chart.defaults.responsive = false;
+let curScale = 1;
+function sizeChart(c){ if (!c) return; const box = c.canvas.parentElement; const w = box.clientWidth, h = box.clientHeight; if (!w || !h) return;
+  c.options.devicePixelRatio = (window.devicePixelRatio || 1) * Math.max(1, curScale); c.resize(w, h); }
 const pct = v => v + "%";
 /* value labels on bars and free text notes, drawn by one small plugin */
 Chart.register({id:"marks", afterDatasetsDraw(ch){ const o = ch.options.plugins.marks; if (!o) return; const {ctx} = ch; ctx.save();
@@ -491,8 +501,9 @@ const grid = {color: C.line}, nogrid = {display: false};
 const stage = document.getElementById("stage");
 function fit(){
   const w = document.documentElement.clientWidth || innerWidth, h = document.documentElement.clientHeight || innerHeight;
-  const s = Math.min(w / 1600, h / 900);
-  stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+  const s = Math.min(w / 1600, h / 900); curScale = s;
+  stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+  try { Object.values(made).forEach(sizeChart); sizeChart(calcChart); } catch (e) {} }
 /* refit on every size change: window resize, full screen (F or F11), zoom, docking */
 const refit = () => { fit(); requestAnimationFrame(fit); setTimeout(fit, 120); setTimeout(fit, 400); };
 addEventListener("resize", refit);
@@ -503,7 +514,7 @@ fit();
 
 /* ---------- charts (built when their slide is first shown) ---------- */
 const made = {};
-function make(id, cfg){ if (made[id]) return; const el = document.getElementById(id); if (!el) return; made[id] = new Chart(el, cfg); }
+function make(id, cfg){ if (made[id]) return; const el = document.getElementById(id); if (!el) return; made[id] = new Chart(el, cfg); sizeChart(made[id]); }
 const builders = {
   "c-donut": () => make("c-donut", {type:"doughnut", data:{labels:["Closed","Open"], datasets:[{data:[+(D.kpi.share*100).toFixed(1), +(100-D.kpi.share*100).toFixed(1)], backgroundColor:[C.orange,"#d7dce3"], borderWidth:0}]},
       options:{cutout:"72%", plugins:{legend:{position:"bottom"}, tooltip:{callbacks:{label:c=>` ${c.label}: ${c.parsed}%`}}}}, plugins:[centerText(()=>(D.kpi.share*100).toFixed(1)+"%","closed")]}),
@@ -608,7 +619,7 @@ function calc(){
   const pc = labels.map(s => s === key ? C.orange : C.blue), pr = labels.map(s => s === key ? 10 : 5);
   if (!calcChart){ calcChart = new Chart(document.getElementById("c-curve"), {type:"line", data:{labels:labels.map(s=>s+"★"), datasets:[{data:vals, borderColor:C.blue, borderWidth:3.5, tension:.3,
       pointBackgroundColor:pc, pointBorderColor:"#ffffff", pointBorderWidth:2, pointRadius:pr, fill:{target:"origin", above:"rgba(42,111,196,.07)"}}]},
-      options:{plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>` ${c.parsed.y}% closed`}}}, scales:{y:{min:0, max:70, grid, ticks:{callback:pct}}, x:{grid:nogrid}}}}); }
+      options:{plugins:{legend:{display:false}, tooltip:{callbacks:{label:c=>` ${c.parsed.y}% closed`}}}, scales:{y:{min:0, max:70, grid, ticks:{callback:pct}}, x:{grid:nogrid}}}});  sizeChart(calcChart); }
   else { calcChart.data.labels = labels.map(s=>s+"★"); Object.assign(calcChart.data.datasets[0], {data:vals, pointBackgroundColor:pc, pointRadius:pr}); calcChart.update(); }
 }
 
