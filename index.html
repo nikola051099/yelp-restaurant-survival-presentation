@@ -489,8 +489,17 @@ const grid = {color: C.line}, nogrid = {display: false};
 
 /* ---------- stage scaling ---------- */
 const stage = document.getElementById("stage");
-function fit(){ const s = Math.min(innerWidth / 1600, innerHeight / 900); stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
-addEventListener("resize", fit); fit();
+function fit(){
+  const w = document.documentElement.clientWidth || innerWidth, h = document.documentElement.clientHeight || innerHeight;
+  const s = Math.min(w / 1600, h / 900);
+  stage.style.transform = `translate(-50%,-50%) scale(${s})`; }
+/* refit on every size change: window resize, full screen (F or F11), zoom, docking */
+const refit = () => { fit(); requestAnimationFrame(fit); setTimeout(fit, 120); setTimeout(fit, 400); };
+addEventListener("resize", refit);
+document.addEventListener("fullscreenchange", refit);
+if (window.visualViewport) visualViewport.addEventListener("resize", refit);
+if (window.ResizeObserver) new ResizeObserver(fit).observe(document.documentElement);
+fit();
 
 /* ---------- charts (built when their slide is first shown) ---------- */
 const made = {};
